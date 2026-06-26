@@ -79,6 +79,8 @@
       path: /Audio/_Goobstation/Voice/surprised.ogg
       params:
         variation: 0
+    Belch: # Frontier
+      collection: Belch # Frontier
 
 - type: emoteSounds
   id: MaleShadowkin
@@ -125,6 +127,8 @@
       path: /Audio/_Goobstation/Voice/gulpexotic.ogg
     Surprised: # Goob
       path: /Audio/_Goobstation/Voice/surprised.ogg
+    Belch: # Frontier
+      collection: Belch # Frontier
 
 - type: emoteSounds
   id: FemaleShadowkin
@@ -171,3 +175,5 @@
       path: /Audio/_Goobstation/Voice/gulpexotic.ogg
     Surprised: # Goob
       path: /Audio/_Goobstation/Voice/surprised.ogg
+    Belch: # Frontier
+      collection: Belch # Frontier
