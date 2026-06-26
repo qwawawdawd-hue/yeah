@@ -42,6 +42,16 @@ using Robust.Server.GameObjects;
 using Robust.Shared.Audio;
 using Robust.Shared.Audio.Systems;
 using Robust.Shared.Timing;
+// Goobstation - MalfAI Begin
+using Content.Server._Funkystation.MalfAI.Shunt;
+using Content.Shared.CCVar;
+using Content.Shared.Emag.Components;
+using Content.Shared._Funkystation.MalfAI;
+using Content.Shared._Funkystation.MalfAI.Shunt;
+using Content.Shared.Silicons.StationAi;
+using Content.Shared.Verbs;
+using Robust.Shared.Configuration;
+// Goobstation - MalfAI End
 
 namespace Content.Server.Power.EntitySystems;
 
@@ -54,6 +64,10 @@ public sealed class ApcSystem : EntitySystem
     [Dependency] private readonly SharedAppearanceSystem _appearance = default!;
     [Dependency] private readonly SharedAudioSystem _audio = default!;
     [Dependency] private readonly UserInterfaceSystem _ui = default!;
+    // Goobstation - MalfAI Begin
+    [Dependency] private readonly MalfAiApcSiphonSystem _malfAiSiphon = default!;
+    [Dependency] private readonly IConfigurationManager _cfg = default!;
+    // Goobstation - MalfAI End
 
     public override void Initialize()
     {
@@ -68,12 +82,21 @@ public sealed class ApcSystem : EntitySystem
         SubscribeLocalEvent<ApcComponent, GotEmaggedEvent>(OnEmagged);
 
         SubscribeLocalEvent<ApcComponent, EmpPulseEvent>(OnEmpPulse);
+
+        // Goobstation - MalfAI Begin
+        SubscribeLocalEvent<ApcComponent, GetVerbsEvent<AlternativeVerb>>(OnGetSiphonVerb);
+        SubscribeLocalEvent<ApcComponent, ApcSiphonCpuMessage>(OnSiphonCpu);
+        SubscribeLocalEvent<ApcComponent, ApcStartSiphonEvent>(OnStartSiphon);
+        SubscribeLocalEvent<MalfAiApcSiphonedComponent, ApcSiphonExpiredEvent>(OnSiphonExpired);
+        SubscribeLocalEvent<MalfAiApcSiphonedComponent, ApcToggleMainBreakerAttemptEvent>(OnSiphonedToggleAttempt);
+        // Goobstation - MalfAI End
     }
 
     public override void Update(float deltaTime)
     {
-        var query = EntityQueryEnumerator<ApcComponent, PowerNetworkBatteryComponent, UserInterfaceComponent>();
-        while (query.MoveNext(out var uid, out var apc, out var battery, out var ui))
+
+        var Query = EntityQueryEnumerator<ApcComponent, PowerNetworkBatteryComponent, UserInterfaceComponent>();
+        while (Query.MoveNext(out var uid, out var apc, out var battery, out var ui))
         {
             if (apc.LastUiUpdate + ApcComponent.VisualsChangeDelay < _gameTiming.CurTime && _ui.IsUiOpen((uid, ui), ApcUiKey.Key))
             {
@@ -85,6 +108,17 @@ public sealed class ApcSystem : EntitySystem
             {
                 UpdateApcState(uid, apc, battery);
             }
+        }
+
+        // Goobstation - MalfAI: expire siphoned APCs
+        var siphonQuery = EntityQueryEnumerator<MalfAiApcSiphonedComponent>();
+        while (siphonQuery.MoveNext(out var uid, out var siphoned))
+        {
+            if (_gameTiming.CurTime < siphoned.EndTime)
+                continue;
+
+            var expireEvent = new ApcSiphonExpiredEvent();
+            RaiseLocalEvent(uid, ref expireEvent);
         }
     }
 
@@ -133,11 +167,113 @@ public sealed class ApcSystem : EntitySystem
         if (!Resolve(uid, ref apc, ref battery))
             return;
 
+        // Goobstation - MalfAI: prevent siphoned APCs from being toggled
+        if (HasComp<MalfAiApcSiphonedComponent>(uid))
+            return;
+
         apc.MainBreakerEnabled = !apc.MainBreakerEnabled;
         battery.CanDischarge = apc.MainBreakerEnabled;
 
         UpdateUIState(uid, apc);
         _audio.PlayPvs(apc.OnReceiveMessageSound, uid, AudioParams.Default.WithVolume(-2f));
+    }
+
+    // Goobstation - MalfAI: alt-click verb to siphon the APC
+    private void OnGetSiphonVerb(EntityUid uid, ApcComponent component, GetVerbsEvent<AlternativeVerb> args)
+    {
+        if (!HasComp<MalfAiMarkerComponent>(args.User))
+            return;
+
+        args.Verbs.Add(new AlternativeVerb
+        {
+            Text = Loc.GetString("malfai-apc-siphon-verb"),
+            Priority = 10,
+            Act = () =>
+            {
+                if (HasComp<MalfAiApcSiphonedComponent>(uid))
+                {
+                    _popup.PopupCursor(Loc.GetString("malfai-siphon-already-active"), args.User, PopupType.SmallCaution);
+                    return;
+                }
+                var siphonEvent = new ApcStartSiphonEvent(args.User);
+                RaiseLocalEvent(uid, ref siphonEvent);
+            }
+        });
+    }
+
+    // Goobstation - MalfAI: siphon request from the APC UI
+    private void OnSiphonCpu(EntityUid uid, ApcComponent component, ApcSiphonCpuMessage args)
+    {
+        // Only a Malf AI may siphon
+        if (!HasComp<MalfAiMarkerComponent>(args.Actor))
+            return;
+
+        var siphonEvent = new ApcStartSiphonEvent(args.Actor);
+        RaiseLocalEvent(uid, ref siphonEvent);
+    }
+
+    // Goobstation - MalfAI
+    private void OnStartSiphon(EntityUid uid, ApcComponent apc, ref ApcStartSiphonEvent args)
+    {
+        // Don't siphon if already siphoned, shouldn't be possible but just in case
+        if (HasComp<MalfAiApcSiphonedComponent>(uid))
+            return;
+
+        if (!TryComp<PowerNetworkBatteryComponent>(uid, out var battery))
+            return;
+
+        // Create siphoned component and save original state
+        var siphonedComp = EnsureComp<MalfAiApcSiphonedComponent>(uid);
+        siphonedComp.OriginalBreakerState = apc.MainBreakerEnabled;
+        Dirty(uid, siphonedComp);
+
+        // Set APC to emagged state
+        var emagged = EnsureComp<EmaggedComponent>(uid);
+        emagged.EmagType |= EmagType.Interaction;
+        Dirty(uid, emagged);
+
+        // Disable the APC
+        apc.MainBreakerEnabled = false;
+        battery.CanDischarge = false;
+
+        // Update APC state and UI
+        UpdateApcState(uid, apc, battery);
+        UpdateUIState(uid, apc, battery);
+
+        // Set the expiry time - Update() will fire the event when the time arrives
+        var siphonDuration = TimeSpan.FromSeconds(_cfg.GetCVar(CCVars.MalfAiSiphonDurationSeconds));
+        siphonedComp.EndTime = _gameTiming.CurTime + siphonDuration;
+
+        // Handle MalfAI CPU rewards
+        _malfAiSiphon.OnApcStartSiphon(uid, apc, ref args);
+    }
+
+    // Goobstation - MalfAI
+    private void OnSiphonExpired(EntityUid uid, MalfAiApcSiphonedComponent siphoned, ref ApcSiphonExpiredEvent args)
+    {
+        if (!TryComp<ApcComponent>(uid, out var apc) || !TryComp<PowerNetworkBatteryComponent>(uid, out var battery))
+            return;
+
+        // Restore original APC state
+        apc.MainBreakerEnabled = siphoned.OriginalBreakerState;
+        battery.CanDischarge = siphoned.OriginalBreakerState;
+
+        // Remove siphoned and emag components
+        RemComp<MalfAiApcSiphonedComponent>(uid);
+        RemComp<EmaggedComponent>(uid);
+
+        // Update APC state and UI
+        UpdateApcState(uid, apc, battery);
+        UpdateUIState(uid, apc, battery);
+
+        _popup.PopupEntity(Loc.GetString("malfai-apc-restore"), uid);
+    }
+
+    // Goobstation - MalfAI
+    private void OnSiphonedToggleAttempt(EntityUid uid, MalfAiApcSiphonedComponent siphoned, ref ApcToggleMainBreakerAttemptEvent args)
+    {
+        // Block all toggle attempts on siphoned APCs
+        args.Cancelled = true;
     }
 
     private void OnEmagged(EntityUid uid, ApcComponent comp, ref GotEmaggedEvent args)
@@ -197,16 +333,20 @@ public sealed class ApcSystem : EntitySystem
         // TODO: Fix ContentHelpers or make a new one coz this is cooked.
         var charge = ContentHelpers.RoundToNearestLevels(battery.CurrentStorage / battery.Capacity, 1.0, 100 / ChargeAccuracy) / 100f * ChargeAccuracy;
 
+        // Goobstation - MalfAI Begin
         var state = new ApcBoundInterfaceState(apc.MainBreakerEnabled,
             (int) MathF.Ceiling(battery.CurrentSupply), apc.LastExternalState,
-            charge);
+            charge,
+            HasComp<MalfAiApcSiphonedComponent>(uid));
+        // Goobstation - MalfAI End
 
         _ui.SetUiState((uid, ui), ApcUiKey.Key, state);
     }
 
     private ApcChargeState CalcChargeState(EntityUid uid, PowerState.Battery battery)
     {
-        if (_emag.CheckFlag(uid, EmagType.Interaction))
+        // Goobstation - MalfAI: an inhabited APC (shunted AI) shows the same blue screen as a siphoned one
+        if (_emag.CheckFlag(uid, EmagType.Interaction) || HasComp<StationAiHolderComponent>(uid))
             return ApcChargeState.Emag;
 
         if (battery.CurrentStorage / battery.Capacity > ApcComponent.HighPowerThreshold)
