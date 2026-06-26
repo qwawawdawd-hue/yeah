@@ -1,0 +1,43 @@
+{
+    "version": 1,
+    "license": "CC-BY-NC-SA-3.0",
+    "copyright": "sprites by @seyriix",
+    "size": {
+        "x": 32,
+        "y": 32
+    },
+    "states": [
+        {
+            "name": "tail_colour",
+            "directions": 4
+        },
+        {
+            "name": "big_tail",
+            "directions": 4
+        },
+        {
+            "name": "feathers",
+            "directions": 4
+        },
+        {
+            "name": "gradient",
+            "directions": 4
+        },
+        {
+            "name": "tip",
+            "directions": 4
+        },
+        {
+            "name": "tiger",
+            "directions": 4
+        },
+        {
+            "name": "lines",
+            "directions": 4
+        },
+        {
+            "name": "lines_filled",
+            "directions": 4
+        }
+    ]
+}
