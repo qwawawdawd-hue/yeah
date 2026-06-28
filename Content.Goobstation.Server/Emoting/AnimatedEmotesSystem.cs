@@ -8,14 +8,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 using Content.Goobstation.Shared.Emoting;
+using Content.Goobstation.Shared.Projectiles;
 using Content.Server.Chat.Systems;
+using Content.Server.Power.EntitySystems;
 using Content.Shared.Chat.Prototypes;
+using Content.Shared.Damage.Components;
+using Content.Shared.Stunnable;
 using Robust.Shared.Prototypes;
 
 namespace Content.Goobstation.Server.Emoting;
 
 public sealed partial class AnimatedEmotesSystem : SharedAnimatedEmotesSystem
 {
+    [Dependency] private readonly BatterySystem _battery = default!;
     public override void Initialize()
     {
         base.Initialize();
@@ -23,17 +28,14 @@ public sealed partial class AnimatedEmotesSystem : SharedAnimatedEmotesSystem
         SubscribeLocalEvent<AnimatedEmotesComponent, EmoteEvent>(OnEmote);
     }
 
-    private void OnEmote(Entity<AnimatedEmotesComponent> ent, ref EmoteEvent args)
+    private void OnEmote(EntityUid uid, AnimatedEmotesComponent component, ref EmoteEvent args)
     {
-        PlayEmoteAnimation(ent, args.Emote.ID);
+        PlayEmoteAnimation(uid, component, args.Emote.ID);
     }
 
-    public void PlayEmoteAnimation(Entity<AnimatedEmotesComponent> ent, ProtoId<EmotePrototype> prot)
+    public void PlayEmoteAnimation(EntityUid uid, AnimatedEmotesComponent component, ProtoId<EmotePrototype> prot)
     {
-        ent.Comp.Emote = prot;
-        Dirty(ent);
-
-        if (prot == "Flip")
-            ApplyFlipEffects(ent);
+        component.Emote = prot;
+        Dirty(uid, component);
     }
 }
