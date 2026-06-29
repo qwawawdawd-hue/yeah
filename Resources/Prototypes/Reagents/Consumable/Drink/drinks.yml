@@ -573,25 +573,30 @@
         conditions:
         - !type:OrganType
           type: Feroxi
+          type: Decapoid
       - !type:SatiateThirst
         conditions:
         - !type:OrganType
           type: Feroxi
+          type: Decapoid
         factor: 2
       - !type:Oxygenate
         conditions:
         - !type:OrganType
-          type: FeroxiDehydrated
+          type: FeroxiDehydrate
+          type: Decapoid
       - !type:SatiateThirst
         conditions:
         - !type:OrganType
           type: FeroxiDehydrated
+          type: Decapoid
         factor: 2
       # DeltaV Converts H2O into CO2 for Feroxi
       - !type:ModifyLungGas
         conditions:
         - !type:OrganType
           type: Feroxi
+          type: Decapoid
         ratios: # DeltaV no duplicating O2 >:3
           CarbonDioxide: 0.5
           WaterVapor: -1.0
@@ -599,6 +604,7 @@
         conditions:
         - !type:OrganType
           type: FeroxiDehydrated
+          type: Decapoid
         ratios: # DeltaV no duplicating O2 >:3
           CarbonDioxide: 0.5
           WaterVapor: -1.0

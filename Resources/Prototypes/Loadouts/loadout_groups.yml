@@ -1713,6 +1713,7 @@
   hidden: true
   loadouts:
   - LoadoutSpeciesBreathTool
+  - LoadoutDecapoidBreathTool #Trauma port
 
 - type: loadoutGroup
   id: GroupSpeciesBreathToolMedical
@@ -1722,6 +1723,7 @@
   hidden: true
   loadouts:
   - LoadoutSpeciesBreathToolMedical
+  - LoadoutDecapoidBreathTool #Trauma port, hi my name is Zoggle.
 
 - type: loadoutGroup
   id: GroupSpeciesBreathToolSecurity
@@ -1731,3 +1733,4 @@
   hidden: true
   loadouts:
   - LoadoutSpeciesBreathToolSecurity
+  - LoadoutDecapoidBreathTool #Trauma port
