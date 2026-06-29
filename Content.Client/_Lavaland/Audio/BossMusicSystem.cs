@@ -72,6 +72,8 @@ public sealed class BossMusicSystem : SharedBossMusicSystem
         SubscribeLocalEvent<ActorComponent, MobStateChangedEvent>(OnPlayerDeath);
         SubscribeLocalEvent<ActorComponent, EntParentChangedMessage>(OnPlayerParentChange);
         SubscribeLocalEvent<RoundEndMessageEvent>(OnRoundEnd);
+        SubscribeNetworkEvent<StartBossMusicNetworkEvent>(OnStartBossMusicNetwork);
+        SubscribeNetworkEvent<EndBossMusicNetworkEvent>(OnEndBossMusicNetwork);
     }
 
     public override void Shutdown()
@@ -94,14 +96,15 @@ public sealed class BossMusicSystem : SharedBossMusicSystem
     {
         _volumeSlider = SharedAudioSystem.GainToVolume(obj);
 
-        if (_bossMusicStream != null
-            && _musicProto != null)
+        if (_bossMusicStream is not null && _musicProto is not null)
+        {
             _audio.SetVolume(_bossMusicStream, _musicProto.Sound.Params.Volume + _volumeSlider);
+        }
     }
 
     public override void StartBossMusic(ProtoId<BossMusicPrototype> music)
     {
-        if (_musicProto != null || _bossMusicStream != null)
+        if (_musicProto is not null || _bossMusicStream is not null)
             return;
 
         _audioContent.DisableAmbientMusic();
@@ -115,8 +118,7 @@ public sealed class BossMusicSystem : SharedBossMusicSystem
             false,
             AudioParams.Default.WithVolume(sound.Sound.Params.Volume + _volumeSlider).WithLoop(true));
 
-        if (_musicProto.FadeIn
-            && stream != null)
+        if (_musicProto.FadeIn && stream is not null)
         {
             _bossMusicStream = (stream.Value.Entity, stream.Value.Component);
             FadeIn(_bossMusicStream, stream.Value.Component, sound.FadeInTime);
@@ -125,14 +127,17 @@ public sealed class BossMusicSystem : SharedBossMusicSystem
 
     public override void EndAllMusic()
     {
-        if (_musicProto == null
-            || _bossMusicStream == null)
+        if (_musicProto is null || _bossMusicStream is null)
             return;
 
         if (_musicProto.FadeIn)
+        {
             FadeOut(_bossMusicStream, duration: _musicProto.FadeOutTime);
+        }
         else
+        {
             _audio.Stop(_bossMusicStream);
+        }
 
         _musicProto = null;
         _bossMusicStream = null;
@@ -145,9 +150,10 @@ public sealed class BossMusicSystem : SharedBossMusicSystem
 
     private void OnPlayerDeath(Entity<ActorComponent> ent, ref MobStateChangedEvent args)
     {
-        if (ent.Comp.PlayerSession == _player.LocalSession &&
-            args.NewMobState == MobState.Dead)
+        if (ent.Comp.PlayerSession == _player.LocalSession && args.NewMobState == MobState.Dead)
+        {
             EndAllMusic();
+        }
     }
 
     /// <summary>
@@ -155,9 +161,10 @@ public sealed class BossMusicSystem : SharedBossMusicSystem
     /// </summary>
     private void OnPlayerParentChange(Entity<ActorComponent> ent, ref EntParentChangedMessage args)
     {
-        if (ent.Comp.PlayerSession == _player.LocalSession &&
-            args.OldMapId != null)
+        if (ent.Comp.PlayerSession == _player.LocalSession && args.OldMapId is not null)
+        {
             EndAllMusic();
+        }
     }
 
     private void OnRoundEnd(RoundEndMessageEvent args)
@@ -165,11 +172,26 @@ public sealed class BossMusicSystem : SharedBossMusicSystem
         _bossMusicStream = _audio.Stop(_bossMusicStream);
     }
 
+    private void OnStartBossMusicNetwork(StartBossMusicNetworkEvent ev, EntitySessionEventArgs args)
+    {
+        var boss = GetEntity(ev.Boss);
+
+        if (!TryComp<BossMusicComponent>(boss, out var musicComp))
+            return;
+
+        StartBossMusic(musicComp.SoundId);
+    }
+
+    private void OnEndBossMusicNetwork(EndBossMusicNetworkEvent ev, EntitySessionEventArgs args)
+    {
+        EndAllMusic();
+    }
+
     #region Fades
 
     private void FadeOut(EntityUid? stream, AudioComponent? component = null, float duration = DefaultDuration)
     {
-        if (stream == null || duration <= 0f || !Resolve(stream.Value, ref component))
+        if (stream is null || duration <= 0f || !Resolve(stream.Value, ref component))
             return;
 
         _fadingIn.Remove(stream.Value);
@@ -179,7 +201,7 @@ public sealed class BossMusicSystem : SharedBossMusicSystem
 
     private void FadeIn(EntityUid? stream, AudioComponent? component = null, float duration = DefaultDuration)
     {
-        if (stream == null || duration <= 0f || !Resolve(stream.Value, ref component) || component.Volume < MinVolume)
+        if (stream is null || duration <= 0f || !Resolve(stream.Value, ref component) || component.Volume < MinVolume)
             return;
 
         _fadingOut.Remove(stream.Value);
